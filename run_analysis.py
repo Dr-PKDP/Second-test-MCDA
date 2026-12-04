@@ -60,7 +60,7 @@ BURDEN_SCENARIOS = {
              "Lumbar": 0.20, "Blood/urine": 0.80},
     "procedure": {"Venipuncture": 1.00, "Noncontrast": 0.65, "Contrast/ionizing": 0.55,
                   "Lumbar": 0.05, "Blood/urine": 0.85},
-    "radiation": {"Venipuncture": 1.00, "Noncontrast": 0.55, "Contrast/ionizing": 0.25,
+    "imaging": {"Venipuncture": 1.00, "Noncontrast": 0.55, "Contrast/ionizing": 0.25,
                   "Lumbar": 0.30, "Blood/urine": 0.90},
 }
 ACCESS_CATEGORY = {
@@ -101,26 +101,30 @@ def V_bin(p, se, sp, cfn=1.0, cfp=1.0):
 
 
 def value_matrix(disease, p, cfn=1.0, cfp=1.0, cost=None, burden=None, access=None,
-                 accuracy=None, dscale=None):
+                 accuracy=None, dscale=None, fixed=None, cost_anchor=None):
     """Rows: candidates; columns: normalized [V, cost, burden, access] (Table 3).
 
     The diagnostic-value anchor is the maximum of V(p) for the loss ratio,
     cfn*cfp/(cfn+cfp), which equals 0.5 under equal losses. cost_max is the
-    highest candidate cost in the problem.
+    highest candidate cost in the problem unless cost_anchor is given, in which
+    case normalized cost is floored at 0. fixed maps a candidate name to a
+    (sensitivity, specificity) pair that replaces its AUC representation.
     """
     cands = DISEASES[disease]
     vmax = cfn * cfp / (cfn + cfp)
     costs = np.array(cost if cost is not None else [c[4] for c in cands], float)
-    cmax = costs.max()
+    cmax = cost_anchor if cost_anchor is not None else costs.max()
     rows = []
     for i, (name, kind, a1, a2, _c, b0, ac0) in enumerate(cands):
         if accuracy and name in accuracy:
             a1, a2 = accuracy[name]
+        if fixed and name in fixed:
+            kind, (a1, a2) = "bin", fixed[name]
         if kind == "bin":
             v = V_bin(p, a1, a2, cfn, cfp)
         else:
             v = V_auc(p, a1, cfn, cfp, (dscale or {}).get(name, 1.0))
-        rows.append([v / vmax, 1 - costs[i] / cmax,
+        rows.append([v / vmax, max(1 - costs[i] / cmax, 0.0),
                      burden[i] if burden is not None else b0,
                      access[i] if access is not None else ac0])
     return np.array(rows)
@@ -224,12 +228,12 @@ def main():
     for dis in DISEASES:
         vals = []
         for b, a in [("main", "main"), ("main", "mild"), ("main", "severe"),
-                     ("procedure", "main"), ("radiation", "main")]:
+                     ("procedure", "main"), ("imaging", "main")]:
             bv, av = scenario_vectors(dis, b, a)
             vals.append(pct(switch_proportion(dis, W, burden=bv, access=av)))
         rows.append([dis] + vals)
     write("table8.csv", ["disease", "main", "mild_access", "severe_access",
-                         "procedure_burden", "radiation_burden"], rows)
+                         "procedure_burden", "imaging_penalty"], rows)
     grid401 = np.linspace(0.02, 0.98, 401)
     write("grid401.csv", ["disease", "switch_pct_49", "switch_pct_401"],
           [[dis, round(float(switch_proportion(dis, W)), 3), round(float(switch_proportion(dis, W, grid401)), 3)]
@@ -292,6 +296,23 @@ def main():
     write("prostate_shrinkage.csv", ["d_scale", "switch_pct", "PHI_top_rank_pct_p0.5",
                                      "mpMRI_strict", "4Kscore_strict", "PHI_strict",
                                      "SelectMDx_strict"], rows)
+
+    # CSF represented by its equal-loss operating point at p = 0.5 (Sec. 3.3).
+    s = float(norm.cdf(np.sqrt(2) * norm.ppf(0.944) / 2))
+    fx = {"CSF": (s, s)}
+    M = value_matrix("Alzheimer's", 0.5, fixed=fx)
+    write("csf_fixed_threshold.csv", ["loss_ratio", "AD_switch_pct", "CSF_se_sp", "CSF_strict_p0.5"],
+          [[r, pct(switch_proportion("Alzheimer's", W, cfn=r, cfp=1.0, fixed=fx)), round(s, 4),
+            strict_feasible(M, 1)] for r in (1, 2, 5, 10)])
+
+    # Cost anchor at the highest cost among candidates not dominated at p = 0.5.
+    rows = []
+    for dis in DISEASES:
+        M = value_matrix(dis, 0.5)
+        keep = [c[4] for i, c in enumerate(DISEASES[dis]) if not dominated(M, i)]
+        anchor = max(keep)
+        rows.append([dis, anchor, pct(switch_proportion(dis, W, cost_anchor=anchor))])
+    write("cost_anchor.csv", ["disease", "cost_anchor", "switch_pct"], rows)
 
 
 if __name__ == "__main__":

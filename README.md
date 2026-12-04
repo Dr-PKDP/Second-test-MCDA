@@ -10,6 +10,7 @@ candidate inputs and fixed random seeds.
 ## Contents
 
 - `run_analysis.py`: the analysis script. Depends only on numpy and scipy.
+- `make_figure2.py`: draws Figure 2 (requires matplotlib).
 - `input_data.csv`: the extraction table, giving each candidate's accuracy
   representation, cost, radiation dose, burden coding, access coding and
   manuscript reference number. It matches Table 2 and is provided as a
@@ -23,6 +24,7 @@ candidate inputs and fixed random seeds.
 ```
 pip install -r requirements.txt
 python run_analysis.py
+python make_figure2.py
 ```
 
 The full run takes roughly 20-30 minutes on a laptop, most of it in the cost
@@ -43,6 +45,8 @@ draws for Table 9.
 | `table12.csv` | Table 12 | Alzheimer's switch proportion and strict feasibility across the PET accuracy grid |
 | `table13.csv` | Table 13 | Pulmonary embolism switch proportion across the D-dimer and CTPA accuracy grid |
 | `prostate_shrinkage.csv` | Sec. 3.3 | Prostate results with the blood and urine test separations scaled by 0.75 and 0.5 |
+| `csf_fixed_threshold.csv` | Sec. 3.3 | Alzheimer's switch proportion by loss ratio with CSF represented by its equal-loss operating point |
+| `cost_anchor.csv` | Sec. 3.3 | Switch proportion with the cost anchor at the highest cost among candidates not dominated at p = 0.5 |
 
 Tables 6 and 7 are scenario codings, not computed outputs. They appear as
 `ACCESS_SCENARIOS` and `BURDEN_SCENARIOS` in `run_analysis.py`.
@@ -53,6 +57,7 @@ Tables 6 and 7 are scenario codings, not computed outputs. They appear as
   draw is reused by every analysis except the alpha sensitivity, which draws
   each alpha from a generator initialized with the same seed.
 - Posterior grid: 49 equally spaced points from 0.02 to 0.98.
+- Loss ratios: CFP = 1 and CFN = r.
 - Diagnostic-value anchor: the maximum of V(p) for the loss ratio,
   CFN x CFP / (CFN + CFP), which is 0.5 under equal losses.
 - Cost anchor: the highest candidate cost in each problem.
@@ -76,4 +81,4 @@ Methods and Appendix A1-A2.
 ## Not included
 
 Appendix Table A4 can be derived from `W_MAIN.npy` and `adaptive_gain()`.
-Figure generation is not included.
+Figure 1 is a schematic and has no generating code.

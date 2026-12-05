@@ -18,35 +18,38 @@ OUTDIR = "output"
 PGRID = np.linspace(0.02, 0.98, 49)
 N_W = 200_000
 
-# (name, kind, acc1, acc2, cost, burden, access); kind "auc" uses acc1 as AUC,
-# kind "bin" uses acc1 = sensitivity and acc2 = specificity. Matches Table 2.
-DISEASES = {
-    "Alzheimer's": [
-        ("p-tau217", "bin", 0.873, 0.855, 500, 1.00, 0.80),
-        ("CSF", "auc", 0.944, None, 1000, 0.20, 0.55),
-        ("PET", "bin", 0.92, 1.00, 4000, 0.40, 0.30),
-    ],
-    "Prostate": [
-        ("mpMRI", "auc", 0.90, None, 334, 0.40, 0.30),
-        ("4Kscore", "auc", 0.81, None, 650, 1.00, 0.80),
-        ("PHI", "auc", 0.87, None, 150, 1.00, 0.80),
-        ("SelectMDx", "auc", 0.70, None, 400, 0.80, 0.55),
-    ],
-    "Fibrosis": [
-        ("TE", "auc", 0.85, None, 60, 0.60, 0.80),
-        ("MRE", "auc", 0.90, None, 197, 0.60, 0.30),
-        ("ELF", "auc", 0.818, None, 250, 1.00, 0.55),
-    ],
-    "ACS": [
-        ("CCTA", "auc", 0.96, None, 250, 0.40, 0.55),
-        ("troponin", "auc", 0.86, None, 37, 0.80, 1.00),
-    ],
-    "PE": [
-        ("D-dimer", "bin", 0.97, 0.41, 25, 1.00, 1.00),
-        ("CTPA", "bin", 0.94, 0.98, 300, 0.40, 0.55),
-        ("V/Q", "bin", 0.58, 0.98, 900, 0.40, 0.30),
-    ],
-}
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Burden labels in input_data.csv mapped to the scenario tiers of Table 7.
+BURDEN_TIER = {"Venipuncture": "Venipuncture", "Noncontrast imaging": "Noncontrast",
+               "Contrast or ionizing": "Contrast/ionizing", "Lumbar puncture": "Lumbar",
+               "Blood protocol": "Blood/urine", "Urine post-DRE": "Blood/urine"}
+
+
+def load_inputs(path=os.path.join(HERE, "input_data.csv")):
+    """Reads Table 2 from input_data.csv.
+
+    Returns {disease: [(id, kind, acc1, acc2, cost, burden, access)]} where kind
+    "auc" uses acc1 as AUC and kind "bin" uses acc1 = sensitivity and
+    acc2 = specificity, plus the burden and access category of each candidate.
+    """
+    diseases, burden_cat, access_cat = {}, {}, {}
+    with open(path, newline="") as f:
+        for r in csv.DictReader(f):
+            if r["representation"].startswith("AUC"):
+                kind, a1, a2 = "auc", float(r["accuracy_1"]), None
+            else:
+                kind = "bin"
+                a1 = float(r["accuracy_1"].split("=")[1])
+                a2 = float(r["accuracy_2"].split("=")[1])
+            diseases.setdefault(r["disease"], []).append(
+                (r["id"], kind, a1, a2, float(r["cost_usd"]), float(r["burden_value"]),
+                 float(r["access_value"])))
+            burden_cat[r["id"]] = BURDEN_TIER[r["burden_category"]]
+            access_cat[r["id"]] = r["access_category"]
+    return diseases, burden_cat, access_cat
+
+
+DISEASES, BURDEN_CATEGORY, ACCESS_CATEGORY = load_inputs()
 NAMES = {d: [c[0] for c in cs] for d, cs in DISEASES.items()}
 
 # Tables 6 and 7: scenario codings.
@@ -63,30 +66,29 @@ BURDEN_SCENARIOS = {
     "imaging": {"Venipuncture": 1.00, "Noncontrast": 0.55, "Contrast/ionizing": 0.25,
                   "Lumbar": 0.30, "Blood/urine": 0.90},
 }
-ACCESS_CATEGORY = {
-    "p-tau217": "High", "CSF": "Moderate", "PET": "Low",
-    "mpMRI": "Low", "4Kscore": "High", "PHI": "High", "SelectMDx": "Moderate",
-    "TE": "High", "MRE": "Low", "ELF": "Moderate",
-    "CCTA": "Moderate", "troponin": "Universal",
-    "D-dimer": "Universal", "CTPA": "Moderate", "V/Q": "Low",
-}
-BURDEN_CATEGORY = {
-    "p-tau217": "Venipuncture", "CSF": "Lumbar", "PET": "Contrast/ionizing",
-    "mpMRI": "Contrast/ionizing", "4Kscore": "Venipuncture", "PHI": "Venipuncture",
-    "SelectMDx": "Blood/urine",
-    "TE": "Noncontrast", "MRE": "Noncontrast", "ELF": "Venipuncture",
-    "CCTA": "Contrast/ionizing", "troponin": "Blood/urine",
-    "D-dimer": "Venipuncture", "CTPA": "Contrast/ionizing", "V/Q": "Contrast/ionizing",
-}
-
-
 def R0(p, cfn=1.0, cfp=1.0):
     """No-test Bayes risk, Eq. 1."""
     return np.minimum(cfn * p, cfp * (1 - p))
 
 
-def V_auc(p, auc, cfn=1.0, cfp=1.0, dscale=1.0):
-    """Expected loss reduction for a continuous-score test, Eqs. 2-3."""
+_X = np.linspace(-12, 16, 6001)
+
+
+def V_auc(p, auc, cfn=1.0, cfp=1.0, dscale=1.0, sigma=1.0):
+    """Expected loss reduction for a continuous-score test, Eqs. 2-3.
+
+    sigma is the standard deviation of diseased scores relative to
+    non-diseased scores; sigma = 1 is the equal-variance model. For sigma != 1
+    the AUC is held fixed and the Bayes risk is integrated numerically, because
+    the likelihood ratio is then not monotone in the score.
+    """
+    if sigma != 1.0:
+        mu = norm.ppf(auc) * np.sqrt(1 + sigma ** 2) * dscale
+        f0, f1 = norm.pdf(_X), norm.pdf(_X, mu, sigma)
+        q = np.atleast_1d(p)
+        R1 = np.array([np.minimum(cfn * v * f1, cfp * (1 - v) * f0).sum() for v in q]) * (_X[1] - _X[0])
+        out = R0(q, cfn, cfp) - R1
+        return out if np.ndim(p) else float(out[0])
     d = np.sqrt(2) * norm.ppf(auc) * dscale
     t = np.log(cfp * (1 - p) / (cfn * p)) / d + d / 2
     R1 = cfn * p * norm.cdf(t - d) + cfp * (1 - p) * (1 - norm.cdf(t))
@@ -101,11 +103,11 @@ def V_bin(p, se, sp, cfn=1.0, cfp=1.0):
 
 
 def value_matrix(disease, p, cfn=1.0, cfp=1.0, cost=None, burden=None, access=None,
-                 accuracy=None, dscale=None, fixed=None, cost_anchor=None):
+                 accuracy=None, dscale=None, fixed=None, cost_anchor=None, sigma=1.0):
     """Rows: candidates; columns: normalized [V, cost, burden, access] (Table 3).
 
-    The diagnostic-value anchor is the maximum of V(p) for the loss ratio,
-    cfn*cfp/(cfn+cfp), which equals 0.5 under equal losses. cost_max is the
+    The diagnostic-value anchor is the maximum attainable loss reduction, that
+    of a perfect test, cfn*cfp/(cfn+cfp), which equals 0.5 under equal losses. cost_max is the
     highest candidate cost in the problem unless cost_anchor is given, in which
     case normalized cost is floored at 0. fixed maps a candidate name to a
     (sensitivity, specificity) pair that replaces its AUC representation.
@@ -123,7 +125,7 @@ def value_matrix(disease, p, cfn=1.0, cfp=1.0, cost=None, burden=None, access=No
         if kind == "bin":
             v = V_bin(p, a1, a2, cfn, cfp)
         else:
-            v = V_auc(p, a1, cfn, cfp, (dscale or {}).get(name, 1.0))
+            v = V_auc(p, a1, cfn, cfp, (dscale or {}).get(name, 1.0), sigma)
         rows.append([v / vmax, max(1 - costs[i] / cmax, 0.0),
                      burden[i] if burden is not None else b0,
                      access[i] if access is not None else ac0])
@@ -313,6 +315,96 @@ def main():
         anchor = max(keep)
         rows.append([dis, anchor, pct(switch_proportion(dis, W, cost_anchor=anchor))])
     write("cost_anchor.csv", ["disease", "cost_anchor", "switch_pct"], rows)
+
+    # Sourced rather than scenario costs for transient elastography and CCTA.
+    write("sourced_costs.csv", ["disease", "costs", "switch_pct"],
+          [[dis, " ".join(str(v) for v in c), pct(switch_proportion(dis, W, cost=c))]
+           for dis, c in [("Fibrosis", [39.12, 197, 250]), ("ACS", [303, 37])]])
+
+    # Posterior range: 0.3 to 0.7, and grid points where the best candidate's
+    # normalized expected loss reduction is at least 0.1, 0.2 or 0.3.
+    rows = []
+    for dis in DISEASES:
+        S = winners(dis, W)
+        mid = (PGRID > 0.3 - 1e-9) & (PGRID < 0.7 + 1e-9)
+        best = np.array([value_matrix(dis, p)[:, 0].max() for p in PGRID])
+        sw = lambda m: pct(100 * (S[m] != S[m][0]).any(axis=0).mean())
+        rows.append([dis, sw(mid)] + [sw(best >= t) for t in (0.1, 0.2, 0.3)])
+    write("posterior_range.csv", ["disease", "p_0.3_to_0.7", "best_v_ge_0.1",
+                                  "best_v_ge_0.2", "best_v_ge_0.3"], rows)
+
+    # No-test comparator: V = 0, cost 0, burden and access 1.
+    rows = []
+    for dis in DISEASES:
+        U = np.stack([W @ value_matrix(dis, p).T for p in PGRID])
+        nt = W[:, 1:].sum(axis=1)
+        rows.append([dis, pct(100 * (nt > U[24].max(axis=1)).mean())])
+    write("no_test.csv", ["disease", "no_test_first_at_p0.5_pct"], rows)
+
+    # Diagnostic component of the adaptive policy among switching weight
+    # vectors: misclassifications avoided per 100 patients under equal losses,
+    # averaged over the posterior grid, against the best fixed choice.
+    rows = []
+    for dis in DISEASES:
+        U = np.stack([W @ value_matrix(dis, p).T for p in PGRID])
+        S = U.argmax(axis=2)
+        fixed_choice = U.mean(axis=0).argmax(axis=1)
+        Vr = np.stack([value_matrix(dis, p)[:, 0] * 0.5 for p in PGRID])
+        k = np.arange(len(PGRID))[:, None]
+        gain = 100 * (Vr[k, S].mean(axis=0) - Vr[:, fixed_choice].mean(axis=0))
+        m = (S != S[0]).any(axis=0)
+        rows.append([dis, round(float(np.median(gain[m])), 2), round(float(np.percentile(gain[m], 95)), 2),
+                     round(float(gain[m].min()), 2)])
+    write("diagnostic_gain.csv", ["disease", "median_per100", "pct95_per100", "min_per100"], rows)
+
+    # Range of w_V over which each candidate can rank first at p = 0.5 (ties allowed).
+    rows = []
+    for dis in DISEASES:
+        M = value_matrix(dis, 0.5)
+        n = M.shape[0]
+        for i, name in enumerate(NAMES[dis]):
+            A = np.array([M[j] - M[i] for j in range(n) if j != i])
+            lim = []
+            for sgn in (1, -1):
+                r = linprog([sgn, 0, 0, 0], A_ub=A, b_ub=np.zeros(n - 1), A_eq=np.ones((1, 4)), b_eq=[1],
+                            bounds=[(0, 1)] * 4, method="highs")
+                lim.append(round(abs(r.fun), 3) if r.status == 0 else "infeasible")
+            rows.append([dis, name] + lim)
+    write("weight_thresholds.csv", ["disease", "candidate", "min_wV", "max_wV"], rows)
+
+    # Unequal-variance binormal ROC curves with the AUC held fixed.
+    rows = []
+    for sg in (0.7, 1.4):
+        for dis in DISEASES:
+            M = value_matrix(dis, 0.5, sigma=sg)
+            rows.append([sg, dis, pct(switch_proportion(dis, W, sigma=sg))]
+                        + [strict_feasible(M, i) for i in range(M.shape[0])])
+    write("unequal_variance.csv", ["sigma", "disease", "switch_pct", "strict_feasibility"], rows)
+
+    # Lower CTPA accuracy (possible incorporation bias in the reference standard).
+    rows = []
+    for se, sp in [(0.89, 0.97), (0.85, 0.95), (0.80, 0.93)]:
+        acc = {"CTPA": (se, sp)}
+        M = value_matrix("PE", 0.5, accuracy=acc)
+        rows.append([se, sp, pct(switch_proportion("PE", W, accuracy=acc))]
+                    + [strict_feasible(M, i) for i in range(3)])
+    write("ctpa_accuracy.csv", ["CTPA_se", "CTPA_sp", "PE_switch_pct", "Ddimer_strict", "CTPA_strict",
+                                "VQ_strict"], rows)
+
+    # Separate shrinkage for the PSA-based assays and the urine assay.
+    rows = []
+    for label, ds in [("PSA-based x0.5", {"4Kscore": 0.5, "PHI": 0.5}), ("urine x0.5", {"SelectMDx": 0.5})]:
+        rows.append([label, pct(switch_proportion("Prostate", W, dscale=ds))])
+    write("prostate_separate_shrinkage.csv", ["scenario", "switch_pct"], rows)
+
+    # Appendix Table A4: weight composition where G > 0.01.
+    rows = []
+    for dis in DISEASES:
+        G = adaptive_gain(dis, W)
+        S = W[G > 0.01]
+        q = lambda x: " ".join(f"{v:.3f}" for v in np.percentile(S, x, axis=0)) if len(S) else "-"
+        rows.append([dis, pct(100 * (G > 0.01).mean()), q(50), q(25), q(75)])
+    write("tableA4.csv", ["disease", "share_G_gt_0.01", "median_VCBA", "q25_VCBA", "q75_VCBA"], rows)
 
 
 if __name__ == "__main__":

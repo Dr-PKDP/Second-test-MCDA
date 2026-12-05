@@ -3,18 +3,19 @@
 **Paper:** "When Does the Preferred Second Diagnostic Test Depend on Residual
 Uncertainty? A Multi-Criteria Analysis Across Five Clinical Decisions"
 
-This package regenerates the computed tables of the manuscript (Tables 4, 5
-and 8 to 13) and the additional quantities reported in the text, from the
-candidate inputs and fixed random seeds.
+This package regenerates the computed tables of the manuscript (Tables 4, 5,
+8 to 13 and A4), Figure 2, the Appendix A1 and A2 checks and the sensitivity
+results reported in the text, from the candidate inputs and fixed random
+seeds.
 
 ## Contents
 
 - `run_analysis.py`: the analysis script. Depends only on numpy and scipy.
+- `appendix_checks.py`: the Appendix A1 and A2 checks.
 - `make_figure2.py`: draws Figure 2 (requires matplotlib).
-- `input_data.csv`: the extraction table, giving each candidate's accuracy
-  representation, cost, radiation dose, burden coding, access coding and
-  manuscript reference number. It matches Table 2 and is provided as a
-  readable reference; the script holds the same values in `DISEASES`.
+- `input_data.csv`: the candidate inputs of Table 2 (accuracy representation,
+  cost, radiation dose, burden and access coding, reference number). The
+  scripts read all candidate values from this file.
 - `requirements.txt`: minimum package versions.
 - `output/`: created on run; one CSV per output and the saved weight matrix
   `W_MAIN.npy`.
@@ -24,10 +25,11 @@ candidate inputs and fixed random seeds.
 ```
 pip install -r requirements.txt
 python run_analysis.py
+python appendix_checks.py
 python make_figure2.py
 ```
 
-The full run takes roughly 20-30 minutes on a laptop, most of it in the cost
+The full run takes roughly 30-40 minutes on a laptop, most of it in the cost
 draws for Table 9.
 
 ## Outputs
@@ -47,6 +49,15 @@ draws for Table 9.
 | `prostate_shrinkage.csv` | Sec. 3.3 | Prostate results with the blood and urine test separations scaled by 0.75 and 0.5 |
 | `csf_fixed_threshold.csv` | Sec. 3.3 | Alzheimer's switch proportion by loss ratio with CSF represented by its equal-loss operating point |
 | `cost_anchor.csv` | Sec. 3.3 | Switch proportion with the cost anchor at the highest cost among candidates not dominated at p = 0.5 |
+| `sourced_costs.csv` | Sec. 3.3 | Fibrosis and ACS with the cited payments for transient elastography and CCTA |
+| `posterior_range.csv` | Sec. 3.3 | Switch proportion over posteriors 0.3-0.7 and where the best candidate's normalized value is at least 0.1, 0.2 or 0.3 |
+| `no_test.csv` | Sec. 3.3 | Share of weight vectors for which a no-test option ranks first at p = 0.5 |
+| `unequal_variance.csv` | Sec. 3.3 | Switch proportion and strict feasibility with unequal-variance binormal curves at fixed AUC |
+| `ctpa_accuracy.csv` | Sec. 3.3 | Pulmonary embolism with lowered CTPA accuracy |
+| `prostate_separate_shrinkage.csv` | Sec. 3.3 | Shrinkage of the PSA-based assays or the urine assay alone |
+| `diagnostic_gain.csv` | Sec. 3.2 | Misclassifications avoided per 100 patients by the adaptive policy among switching weight vectors |
+| `weight_thresholds.csv` | Sec. 3.1 | Range of w_V over which each candidate can rank first at p = 0.5 |
+| `tableA4.csv` | Table A4 | Weight composition where G > 0.01 |
 
 Tables 6 and 7 are scenario codings, not computed outputs. They appear as
 `ACCESS_SCENARIOS` and `BURDEN_SCENARIOS` in `run_analysis.py`.
@@ -58,8 +69,8 @@ Tables 6 and 7 are scenario codings, not computed outputs. They appear as
   each alpha from a generator initialized with the same seed.
 - Posterior grid: 49 equally spaced points from 0.02 to 0.98.
 - Loss ratios: CFP = 1 and CFN = r.
-- Diagnostic-value anchor: the maximum of V(p) for the loss ratio,
-  CFN x CFP / (CFN + CFP), which is 0.5 under equal losses.
+- Diagnostic-value anchor: the maximum attainable loss reduction, that of a
+  perfect test, CFN x CFP / (CFN + CFP), which is 0.5 under equal losses.
 - Cost anchor: the highest candidate cost in each problem.
 - Table 9: a generator with seed 20260915 supplies, for each problem in turn,
   200 draws of independent per-candidate multipliers from U(0.7, 1.3) and
@@ -80,5 +91,4 @@ Methods and Appendix A1-A2.
 
 ## Not included
 
-Appendix Table A4 can be derived from `W_MAIN.npy` and `adaptive_gain()`.
 Figure 1 is a schematic and has no generating code.

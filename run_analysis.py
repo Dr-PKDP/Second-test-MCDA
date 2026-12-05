@@ -303,9 +303,10 @@ def main():
     s = float(norm.cdf(np.sqrt(2) * norm.ppf(0.944) / 2))
     fx = {"CSF": (s, s)}
     M = value_matrix("Alzheimer's", 0.5, fixed=fx)
-    write("csf_fixed_threshold.csv", ["loss_ratio", "AD_switch_pct", "CSF_se_sp", "CSF_strict_p0.5"],
-          [[r, pct(switch_proportion("Alzheimer's", W, cfn=r, cfp=1.0, fixed=fx)), round(s, 4),
-            strict_feasible(M, 1)] for r in (1, 2, 5, 10)])
+    write("csf_fixed_threshold.csv", ["loss_ratio", "AD_switch_pct", "CSF_se_sp", "ptau217_strict_p0.5",
+                                      "CSF_strict_p0.5", "PET_strict_p0.5", "CSF_joint_p0.5"],
+          [[r, pct(switch_proportion("Alzheimer's", W, cfn=r, cfp=1.0, fixed=fx)), round(s, 4)]
+           + [strict_feasible(M, i) for i in range(3)] + [joint_feasible(M, 1)] for r in (1, 2, 5, 10)])
 
     # Cost anchor at the highest cost among candidates not dominated at p = 0.5.
     rows = []
@@ -343,19 +344,27 @@ def main():
 
     # Diagnostic component of the adaptive policy among switching weight
     # vectors: misclassifications avoided per 100 patients under equal losses,
-    # averaged over the posterior grid, against the best fixed choice.
-    rows = []
-    for dis in DISEASES:
-        U = np.stack([W @ value_matrix(dis, p).T for p in PGRID])
+    # averaged over the posterior grid, against the best fixed choice. The
+    # medians are also computed for five further weight samples.
+    def diag_gain(dis, Wx):
+        U = np.stack([Wx @ value_matrix(dis, p).T for p in PGRID])
         S = U.argmax(axis=2)
         fixed_choice = U.mean(axis=0).argmax(axis=1)
         Vr = np.stack([value_matrix(dis, p)[:, 0] * 0.5 for p in PGRID])
         k = np.arange(len(PGRID))[:, None]
         gain = 100 * (Vr[k, S].mean(axis=0) - Vr[:, fixed_choice].mean(axis=0))
-        m = (S != S[0]).any(axis=0)
-        rows.append([dis, round(float(np.median(gain[m])), 2), round(float(np.percentile(gain[m], 95)), 2),
-                     round(float(gain[m].min()), 2)])
-    write("diagnostic_gain.csv", ["disease", "median_per100", "pct95_per100", "min_per100"], rows)
+        return gain[(S != S[0]).any(axis=0)]
+
+    extra = [np.random.default_rng(SEED + 100 + i).dirichlet(np.ones(4), size=N_W) for i in range(1, 6)]
+    rows = []
+    for dis in DISEASES:
+        g = diag_gain(dis, W)
+        q = np.percentile(g, [25, 50, 75])
+        rows.append([dis, round(float(q[1]), 2), round(float(q[0]), 2), round(float(q[2]), 2),
+                     round(float(g.min()), 2), round(float(g.max()), 2), pct(100 * (g < 0).mean())]
+                    + [round(float(np.median(diag_gain(dis, Wx))), 2) for Wx in extra])
+    write("diagnostic_gain.csv", ["disease", "median_per100", "q25", "q75", "min", "max", "negative_pct"]
+          + [f"median_seed_{SEED + 100 + i}" for i in range(1, 6)], rows)
 
     # Range of w_V over which each candidate can rank first at p = 0.5 (ties allowed).
     rows = []

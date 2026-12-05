@@ -47,7 +47,7 @@ draws for Table 9.
 | `table12.csv` | Table 12 | Alzheimer's switch proportion and strict feasibility across the PET accuracy grid |
 | `table13.csv` | Table 13 | Pulmonary embolism switch proportion across the D-dimer and CTPA accuracy grid |
 | `prostate_shrinkage.csv` | Sec. 3.3 | Prostate results with the blood and urine test separations scaled by 0.75 and 0.5 |
-| `csf_fixed_threshold.csv` | Sec. 3.3 | Alzheimer's switch proportion by loss ratio with CSF represented by its equal-loss operating point |
+| `csf_fixed_threshold.csv` | Sec. 3.3 | Alzheimer's switch proportion by loss ratio and feasibility at p = 0.5 with CSF represented by its equal-loss operating point |
 | `cost_anchor.csv` | Sec. 3.3 | Switch proportion with the cost anchor at the highest cost among candidates not dominated at p = 0.5 |
 | `sourced_costs.csv` | Sec. 3.3 | Fibrosis and ACS with the cited payments for transient elastography and CCTA |
 | `posterior_range.csv` | Sec. 3.3 | Switch proportion over posteriors 0.3-0.7 and where the best candidate's normalized value is at least 0.1, 0.2 or 0.3 |
@@ -55,7 +55,7 @@ draws for Table 9.
 | `unequal_variance.csv` | Sec. 3.3 | Switch proportion and strict feasibility with unequal-variance binormal curves at fixed AUC |
 | `ctpa_accuracy.csv` | Sec. 3.3 | Pulmonary embolism with lowered CTPA accuracy |
 | `prostate_separate_shrinkage.csv` | Sec. 3.3 | Shrinkage of the PSA-based assays or the urine assay alone |
-| `diagnostic_gain.csv` | Sec. 3.2 | Misclassifications avoided per 100 patients by the adaptive policy among switching weight vectors |
+| `diagnostic_gain.csv` | Table 5, Sec. 3.2 | Misclassifications avoided per 100 patients by the adaptive policy among switching weight vectors: median, IQR, range, share negative, and medians for five further weight samples |
 | `weight_thresholds.csv` | Sec. 3.1 | Range of w_V over which each candidate can rank first at p = 0.5 |
 | `tableA4.csv` | Table A4 | Weight composition where G > 0.01 |
 

@@ -19,14 +19,14 @@ PGRID = np.linspace(0.02, 0.98, 49)
 N_W = 200_000
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# Burden labels in input_data.csv mapped to the scenario tiers of Table 7.
+# Burden labels in input_data.csv mapped to the scenario tiers of Table 8.
 BURDEN_TIER = {"Venipuncture": "Venipuncture", "Noncontrast imaging": "Noncontrast",
                "Contrast or ionizing": "Contrast/ionizing", "Lumbar puncture": "Lumbar",
                "Blood protocol": "Blood/urine", "Urine post-DRE": "Blood/urine"}
 
 
 def load_inputs(path=os.path.join(HERE, "input_data.csv")):
-    """Reads Table 2 from input_data.csv.
+    """Reads Table 3 from input_data.csv.
 
     Returns {disease: [(id, kind, acc1, acc2, cost, burden, access)]} where kind
     "auc" uses acc1 as AUC and kind "bin" uses acc1 = sensitivity and
@@ -52,7 +52,7 @@ def load_inputs(path=os.path.join(HERE, "input_data.csv")):
 DISEASES, BURDEN_CATEGORY, ACCESS_CATEGORY = load_inputs()
 NAMES = {d: [c[0] for c in cs] for d, cs in DISEASES.items()}
 
-# Tables 6 and 7: scenario codings.
+# Tables 7 and 8: scenario codings.
 ACCESS_SCENARIOS = {
     "main": {"Universal": 1.00, "High": 0.80, "Moderate": 0.55, "Low": 0.30},
     "mild": {"Universal": 1.00, "High": 0.85, "Moderate": 0.70, "Low": 0.55},
@@ -104,7 +104,7 @@ def V_bin(p, se, sp, cfn=1.0, cfp=1.0):
 
 def value_matrix(disease, p, cfn=1.0, cfp=1.0, cost=None, burden=None, access=None,
                  accuracy=None, dscale=None, fixed=None, cost_anchor=None, sigma=1.0):
-    """Rows: candidates; columns: normalized [V, cost, burden, access] (Table 3).
+    """Rows: candidates; columns: normalized [V, cost, burden, access] (Table 4).
 
     The diagnostic-value anchor is the maximum attainable loss reduction, that
     of a perfect test, cfn*cfp/(cfn+cfp), which equals 0.5 under equal losses. cost_max is the
@@ -190,15 +190,15 @@ def main():
     np.save(os.path.join(OUTDIR, "W_MAIN.npy"), W)
     pct = lambda x: round(float(x), 2)
 
-    # Table 4: Pareto status and top-rank feasibility at p = 0.5, equal losses.
+    # Table 5: Pareto status and top-rank feasibility at p = 0.5, equal losses.
     rows = []
     for dis in DISEASES:
         M = value_matrix(dis, 0.5)
         for i, n in enumerate(NAMES[dis]):
             rows.append([dis, n, dominated(M, i), strict_feasible(M, i), joint_feasible(M, i)])
-    write("table4.csv", ["disease", "candidate", "dominated", "strictly_feasible", "jointly_feasible"], rows)
+    write("table5.csv", ["disease", "candidate", "dominated", "strictly_feasible", "jointly_feasible"], rows)
 
-    # Table 5: switch proportion and adaptive-policy gain. P(G>0) equals the
+    # Table 6: switch proportion and adaptive-policy gain. P(G>0) equals the
     # switch proportion by construction and is reported here only as a check.
     rows = []
     for dis in DISEASES:
@@ -208,7 +208,7 @@ def main():
                      pct(100 * (G > 0.01).mean()),
                      round(float(np.median(pos)), 5) if pos.size else 0.0,
                      round(float(np.percentile(G, 95)), 3)])
-    write("table5.csv", ["disease", "switch_pct", "P_G_gt_0_pct_check", "P_G_gt_0.01_pct",
+    write("table6.csv", ["disease", "switch_pct", "P_G_gt_0_pct_check", "P_G_gt_0.01_pct",
                          "median_G_given_G_gt_0", "pct95_G"], rows)
 
     # Rank acceptability by posterior value (Sec. 4 context statements).
@@ -225,7 +225,7 @@ def main():
                  " ".join(f"{x:.3f}" for x in np.median(elf, axis=0))])
     write("rank_acceptability.csv", ["disease", "p", "candidate", "top_rank_pct"], rows)
 
-    # Table 8: access and burden scenarios; posterior-grid convergence.
+    # Table 9: access and burden scenarios; posterior-grid convergence.
     rows = []
     for dis in DISEASES:
         vals = []
@@ -234,14 +234,14 @@ def main():
             bv, av = scenario_vectors(dis, b, a)
             vals.append(pct(switch_proportion(dis, W, burden=bv, access=av)))
         rows.append([dis] + vals)
-    write("table8.csv", ["disease", "main", "mild_access", "severe_access",
+    write("table9.csv", ["disease", "main", "mild_access", "severe_access",
                          "procedure_burden", "imaging_penalty"], rows)
     grid401 = np.linspace(0.02, 0.98, 401)
     write("grid401.csv", ["disease", "switch_pct_49", "switch_pct_401"],
           [[dis, round(float(switch_proportion(dis, W)), 3), round(float(switch_proportion(dis, W, grid401)), 3)]
            for dis in DISEASES])
 
-    # Table 9: independent per-candidate cost multipliers, 200 draws each;
+    # Table 10: independent per-candidate cost multipliers, 200 draws each;
     # U(0.7, 1.3) and log-uniform(0.5, 2). cost_max is re-anchored per draw.
     rng = np.random.default_rng(SEED + 1)
     rows = []
@@ -251,20 +251,20 @@ def main():
         wide = [switch_proportion(dis, W, cost=c0 * np.exp(rng.uniform(np.log(0.5), np.log(2.0), c0.size)))
                 for _ in range(200)]
         rows.append([dis, pct(min(r30)), pct(max(r30)), pct(min(wide)), pct(max(wide))])
-    write("table9.csv", ["disease", "r30_min", "r30_max", "x0.5_2_min", "x0.5_2_max"], rows)
+    write("table10.csv", ["disease", "r30_min", "r30_max", "x0.5_2_min", "x0.5_2_max"], rows)
 
-    # Table 10: loss ratios r = C_FN / C_FP.
-    write("table10.csv", ["disease", "r=1", "r=2", "r=5", "r=10"],
+    # Table 11: loss ratios r = C_FN / C_FP.
+    write("table11.csv", ["disease", "r=1", "r=2", "r=5", "r=10"],
           [[dis] + [pct(switch_proportion(dis, W, cfn=r, cfp=1.0)) for r in (1, 2, 5, 10)]
            for dis in DISEASES])
 
-    # Table 11: Dirichlet concentration; alpha = 1 reuses W.
+    # Table 12: Dirichlet concentration; alpha = 1 reuses W.
     Wa = {a: (W if a == 1 else np.random.default_rng(SEED).dirichlet(np.full(4, a), size=N_W))
           for a in (0.5, 1, 2, 5)}
-    write("table11.csv", ["disease", "alpha=0.5", "alpha=1", "alpha=2", "alpha=5"],
+    write("table12.csv", ["disease", "alpha=0.5", "alpha=1", "alpha=2", "alpha=5"],
           [[dis] + [pct(switch_proportion(dis, Wa[a])) for a in (0.5, 1, 2, 5)] for dis in DISEASES])
 
-    # Table 12: amyloid PET accuracy across its exact 95% confidence intervals.
+    # Table 13: amyloid PET accuracy across its exact 95% confidence intervals.
     rows = []
     for se in (0.79, 0.86, 0.92, 0.98):
         for sp in (0.83, 0.90, 0.95, 1.00):
@@ -272,10 +272,10 @@ def main():
             M = value_matrix("Alzheimer's", 0.5, accuracy=acc)
             rows.append([se, sp, pct(switch_proportion("Alzheimer's", W, accuracy=acc))]
                         + [strict_feasible(M, i) for i in range(3)])
-    write("table12.csv", ["PET_se", "PET_sp", "AD_switch_pct", "ptau217_strict",
+    write("table13.csv", ["PET_se", "PET_sp", "AD_switch_pct", "ptau217_strict",
                           "CSF_strict", "PET_strict"], rows)
 
-    # Table 13: D-dimer specificity and CTPA sensitivity across reported CIs.
+    # Table 14: D-dimer specificity and CTPA sensitivity across reported CIs.
     rows = []
     for dd_sp in (0.36, 0.41, 0.46):
         for ctpa_se in (0.89, 0.94, 0.97):
@@ -283,7 +283,7 @@ def main():
             M = value_matrix("PE", 0.5, accuracy=acc)
             rows.append([dd_sp, ctpa_se, pct(switch_proportion("PE", W, accuracy=acc))]
                         + [strict_feasible(M, i) for i in range(3)])
-    write("table13.csv", ["Ddimer_sp", "CTPA_se", "PE_switch_pct", "Ddimer_strict",
+    write("table14.csv", ["Ddimer_sp", "CTPA_se", "PE_switch_pct", "Ddimer_strict",
                           "CTPA_strict", "VQ_strict"], rows)
 
     # Conditional-dependence shrinkage in prostate cancer (Sec. 3.3).

@@ -13,7 +13,7 @@ seeds.
 - `run_analysis.py`: the analysis script. Depends only on numpy and scipy.
 - `appendix_checks.py`: the Appendix A1 and A2 checks.
 - `make_figure2.py`: draws Figure 2 (requires matplotlib).
-- `input_data.csv`: the candidate inputs of Table 2 (accuracy representation,
+- `input_data.csv`: the candidate inputs of Table 3 (accuracy representation,
   cost, radiation dose, burden and access coding, reference number). The
   scripts read all candidate values from this file.
 - `requirements.txt`: minimum package versions.
@@ -30,22 +30,22 @@ python make_figure2.py
 ```
 
 The full run takes roughly 30-40 minutes on a laptop, most of it in the cost
-draws for Table 9.
+draws for Table 10.
 
 ## Outputs
 
 | Output file | Manuscript item | Content |
 |---|---|---|
-| `table4.csv` | Table 4 | Pareto dominance and top-rank feasibility at p = 0.5 |
-| `table5.csv` | Table 5 | Rank-switch proportion and adaptive-policy gain |
+| `table5.csv` | Table 5 | Pareto dominance and top-rank feasibility at p = 0.5 |
+| `table6.csv` | Table 6 | Rank-switch proportion and adaptive-policy gain |
 | `rank_acceptability.csv` | Sec. 4 | Top-rank shares by posterior value; median weights of draws ranking ELF first at p = 0.5 |
-| `table8.csv` | Table 8 | Switch proportion under access and burden scenarios |
+| `table9.csv` | Table 9 | Switch proportion under access and burden scenarios |
 | `grid401.csv` | Sec. 3.3 | Switch proportion on the 49-point and 401-point posterior grids |
-| `table9.csv` | Table 9 | Switch-proportion ranges under per-candidate cost multipliers |
-| `table10.csv` | Table 10 | Switch proportion under loss ratios 1, 2, 5 and 10 |
-| `table11.csv` | Table 11 | Switch proportion under Dirichlet concentration alpha |
-| `table12.csv` | Table 12 | Alzheimer's switch proportion and strict feasibility across the PET accuracy grid |
-| `table13.csv` | Table 13 | Pulmonary embolism switch proportion across the D-dimer and CTPA accuracy grid |
+| `table10.csv` | Table 10 | Switch-proportion ranges under per-candidate cost multipliers |
+| `table11.csv` | Table 11 | Switch proportion under loss ratios 1, 2, 5 and 10 |
+| `table12.csv` | Table 12 | Switch proportion under Dirichlet concentration alpha |
+| `table13.csv` | Table 13 | Alzheimer's switch proportion and strict feasibility across the PET accuracy grid |
+| `table14.csv` | Table 14 | Pulmonary embolism switch proportion across the D-dimer and CTPA accuracy grid |
 | `prostate_shrinkage.csv` | Sec. 3.3 | Prostate results with the blood and urine test separations scaled by 0.75 and 0.5 |
 | `csf_fixed_threshold.csv` | Sec. 3.3 | Alzheimer's switch proportion by loss ratio and feasibility at p = 0.5 with CSF represented by its equal-loss operating point |
 | `cost_anchor.csv` | Sec. 3.3 | Switch proportion with the cost anchor at the highest cost among candidates not dominated at p = 0.5 |
@@ -55,11 +55,11 @@ draws for Table 9.
 | `unequal_variance.csv` | Sec. 3.3 | Switch proportion and strict feasibility with unequal-variance binormal curves at fixed AUC |
 | `ctpa_accuracy.csv` | Sec. 3.3 | Pulmonary embolism with lowered CTPA accuracy |
 | `prostate_separate_shrinkage.csv` | Sec. 3.3 | Shrinkage of the PSA-based assays or the urine assay alone |
-| `diagnostic_gain.csv` | Table 5, Sec. 3.2 | Misclassifications avoided per 100 patients by the adaptive policy among switching weight vectors: median, IQR, range, share negative, and medians for five further weight samples |
+| `diagnostic_gain.csv` | Table 6, Sec. 3.2 | Misclassifications avoided per 100 patients by the adaptive policy among switching weight vectors: median, IQR, range, share negative, and medians for five further weight samples |
 | `weight_thresholds.csv` | Sec. 3.1 | Range of w_V over which each candidate can rank first at p = 0.5 |
 | `tableA4.csv` | Table A4 | Weight composition where G > 0.01 |
 
-Tables 6 and 7 are scenario codings, not computed outputs. They appear as
+Tables 7 and 8 are scenario codings, not computed outputs. They appear as
 `ACCESS_SCENARIOS` and `BURDEN_SCENARIOS` in `run_analysis.py`.
 
 ## Settings
@@ -72,11 +72,11 @@ Tables 6 and 7 are scenario codings, not computed outputs. They appear as
 - Diagnostic-value anchor: the maximum attainable loss reduction, that of a
   perfect test, CFN x CFP / (CFN + CFP), which is 0.5 under equal losses.
 - Cost anchor: the highest candidate cost in each problem.
-- Table 9: a generator with seed 20260915 supplies, for each problem in turn,
+- Table 10: a generator with seed 20260915 supplies, for each problem in turn,
   200 draws of independent per-candidate multipliers from U(0.7, 1.3) and
   then 200 draws from a log-uniform distribution on (0.5, 2). The cost anchor
   is re-set to the highest perturbed cost in each draw.
-- Table 12 uses the exact 95% confidence limits of PET sensitivity and
+- Table 13 uses the exact 95% confidence limits of PET sensitivity and
   specificity together with intermediate values.
 
 ## Model summary

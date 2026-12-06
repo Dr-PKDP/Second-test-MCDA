@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below."
+title: "Reproducibility package: When Does the Preferred Second Diagnostic Test Depend on Residual Uncertainty? A Multi-Criteria Analysis Across Five Clinical Decisions"
+version: v1.0.0
+date-released: 2026-12-05
+license: MIT
+repository-code: "https://github.com/Dr-PKDP/Second-test-MCDA"
+authors:
+  - family-names: "Dutta Pramanik"
+    given-names: "Pijush Kanti"
